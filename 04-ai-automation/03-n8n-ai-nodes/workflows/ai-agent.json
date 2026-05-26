@@ -1,0 +1,151 @@
+{
+  "name": "AI Agent with Tools",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "ai-chat",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "webhook-trigger",
+      "name": "Chat Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1,
+      "position": [240, 300],
+      "notes": "POST /webhook/ai-chat with body: {\"message\": \"...\", \"session_id\": \"...\"}"
+    },
+    {
+      "parameters": {
+        "model": "gpt-4o-mini",
+        "messages": {
+          "messageType": "multipleMessages",
+          "messages": [
+            {
+              "type": "AIMessagePromptTemplate",
+              "message": "You are a helpful automation assistant. Help users with Python and n8n questions. Use your tools to look up information when needed.",
+              "role": "system"
+            }
+          ]
+        },
+        "options": {
+          "temperature": 0.3,
+          "maxTokens": 1000
+        }
+      },
+      "id": "openai-chat-model",
+      "name": "OpenAI Chat Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1,
+      "position": [500, 180]
+    },
+    {
+      "parameters": {
+        "contextWindowLength": 5
+      },
+      "id": "window-memory",
+      "name": "Window Memory",
+      "type": "@n8n/n8n-nodes-langchain.memoryBufferWindow",
+      "typeVersion": 1,
+      "position": [500, 420],
+      "notes": "Remembers last 5 messages per session_id"
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "http://localhost:8000/health",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 10000
+        }
+      },
+      "id": "http-tool",
+      "name": "Check API Health",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 3,
+      "position": [500, 540],
+      "notes": "Tool: checks if the Python API is running"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Tool: Get current time and date\nconst now = new Date();\nreturn {\n  json: {\n    datetime: now.toISOString(),\n    date: now.toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' }),\n    time: now.toLocaleTimeString('en-US'),\n    timezone: Intl.DateTimeFormat().resolvedOptions().timeZone\n  }\n};"
+      },
+      "id": "code-tool",
+      "name": "Get Current Time",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [500, 660],
+      "notes": "Tool: returns current date and time"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $json.message }}",
+        "options": {
+          "systemMessage": "You are a helpful automation assistant specializing in Python, n8n, and AI automation. Be concise and practical in your answers. When asked about time or API status, use your available tools.",
+          "returnIntermediateSteps": false
+        }
+      },
+      "id": "ai-agent",
+      "name": "AI Agent",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 1,
+      "position": [720, 300],
+      "notes": "ReAct agent with memory and tools"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={\n  \"answer\": \"{{ $json.output }}\",\n  \"session_id\": \"{{ $('Chat Webhook').item.json.session_id }}\"\n}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "id": "respond-node",
+      "name": "Respond to Webhook",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [960, 300]
+    }
+  ],
+  "connections": {
+    "Chat Webhook": {
+      "main": [
+        [{"node": "AI Agent", "type": "main", "index": 0}]
+      ]
+    },
+    "OpenAI Chat Model": {
+      "ai_languageModel": [
+        [{"node": "AI Agent", "type": "ai_languageModel", "index": 0}]
+      ]
+    },
+    "Window Memory": {
+      "ai_memory": [
+        [{"node": "AI Agent", "type": "ai_memory", "index": 0}]
+      ]
+    },
+    "Check API Health": {
+      "ai_tool": [
+        [{"node": "AI Agent", "type": "ai_tool", "index": 0}]
+      ]
+    },
+    "Get Current Time": {
+      "ai_tool": [
+        [{"node": "AI Agent", "type": "ai_tool", "index": 1}]
+      ]
+    },
+    "AI Agent": {
+      "main": [
+        [{"node": "Respond to Webhook", "type": "main", "index": 0}]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "meta": {
+    "description": "AI Agent with OpenAI, memory, and custom tools. POST to /webhook/ai-chat with {message, session_id}.",
+    "instanceId": "automation-guide-example"
+  }
+}

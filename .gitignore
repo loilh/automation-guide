@@ -1,0 +1,36 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+venv/
+.venv/
+env/
+.env
+*.egg-info/
+dist/
+build/
+.pytest_cache/
+
+# Secrets — NEVER commit these
+.env.local
+secrets.json
+credentials.json
+*_secret*
+*_key*
+
+# IDE
+.vscode/
+.idea/
+*.swp
+
+# OS
+.DS_Store
+Thumbs.db
+
+# n8n
+n8n-data/
+.n8n/
+
+# Logs
+*.log
+logs/

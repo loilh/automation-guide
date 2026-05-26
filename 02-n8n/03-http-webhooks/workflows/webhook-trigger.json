@@ -1,0 +1,102 @@
+{
+  "name": "Webhook Receiver Demo",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "my-webhook",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "webhook-trigger",
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1.1,
+      "position": [240, 300],
+      "webhookId": "demo-webhook-001"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Validate the incoming payload\nconst body = $input.first().json.body || $input.first().json;\n\nif (!body.event || !body.data) {\n  throw new Error('Invalid payload: missing event or data field');\n}\n\nreturn [{\n  json: {\n    event: body.event,\n    data: body.data,\n    timestamp: new Date().toISOString(),\n    processed: true\n  }\n}];"
+      },
+      "id": "validate",
+      "name": "Validate & Parse",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [460, 300]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "string": [
+            {
+              "value1": "={{ $json.event }}",
+              "operation": "equal",
+              "value2": "order.placed"
+            }
+          ]
+        }
+      },
+      "id": "route-event",
+      "name": "Route by Event",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [680, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Handle order.placed event\nconst { data } = $input.first().json;\nconsole.log('New order:', JSON.stringify(data));\n// Add: send Slack, save to DB, trigger fulfillment...\nreturn [{ json: { action: 'order_processed', orderId: data.id } }];"
+      },
+      "id": "handle-order",
+      "name": "Process Order",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [900, 200]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Handle other events\nconsole.log('Unknown event:', $input.first().json.event);\nreturn [{ json: { action: 'logged', event: $input.first().json.event } }];"
+      },
+      "id": "handle-other",
+      "name": "Log Other Events",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [900, 400]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ success: true, message: 'Webhook received', timestamp: new Date().toISOString() }) }}"
+      },
+      "id": "respond",
+      "name": "Respond to Webhook",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [1120, 300]
+    }
+  ],
+  "connections": {
+    "Webhook": {
+      "main": [[{ "node": "Validate & Parse", "type": "main", "index": 0 }]]
+    },
+    "Validate & Parse": {
+      "main": [[{ "node": "Route by Event", "type": "main", "index": 0 }]]
+    },
+    "Route by Event": {
+      "main": [
+        [{ "node": "Process Order", "type": "main", "index": 0 }],
+        [{ "node": "Log Other Events", "type": "main", "index": 0 }]
+      ]
+    },
+    "Process Order": {
+      "main": [[{ "node": "Respond to Webhook", "type": "main", "index": 0 }]]
+    },
+    "Log Other Events": {
+      "main": [[{ "node": "Respond to Webhook", "type": "main", "index": 0 }]]
+    }
+  },
+  "settings": { "executionOrder": "v1" },
+  "meta": {
+    "description": "Receive POST webhook, validate payload, route by event type, respond with JSON. Test with: curl -X POST http://localhost:5678/webhook/my-webhook -H 'Content-Type: application/json' -d '{\"event\":\"order.placed\",\"data\":{\"id\":42}}'"
+  }
+}

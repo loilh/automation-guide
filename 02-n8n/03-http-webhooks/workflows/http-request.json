@@ -1,0 +1,115 @@
+{
+  "name": "HTTP Request Demo",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [{ "field": "minutes", "minutesInterval": 5 }]
+        }
+      },
+      "id": "schedule-trigger",
+      "name": "Schedule Trigger",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.1,
+      "position": [240, 300]
+    },
+    {
+      "parameters": {
+        "url": "https://api.github.com/search/repositories",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            { "name": "q", "value": "language:python stars:>10000" },
+            { "name": "sort", "value": "stars" },
+            { "name": "per_page", "value": "5" }
+          ]
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "User-Agent", "value": "n8n-automation" },
+            { "name": "Accept", "value": "application/vnd.github.v3+json" }
+          ]
+        },
+        "options": {
+          "timeout": 15000,
+          "response": { "response": { "responseFormat": "json" } }
+        }
+      },
+      "id": "http-request",
+      "name": "GitHub API",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [460, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Extract and transform the repos\nconst repos = $input.first().json.items;\n\nreturn repos.map(repo => ({\n  json: {\n    name: repo.full_name,\n    stars: repo.stargazers_count,\n    description: repo.description || 'No description',\n    url: repo.html_url,\n    language: repo.language,\n    updated: repo.updated_at\n  }\n}));"
+      },
+      "id": "code-node",
+      "name": "Transform Data",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [680, 300]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "number": [
+            {
+              "value1": "={{ $json.stars }}",
+              "operation": "larger",
+              "value2": 50000
+            }
+          ]
+        }
+      },
+      "id": "if-node",
+      "name": "Stars > 50K?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [900, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Log results (replace with Slack/email/DB node in real workflow)\nfor (const item of $input.all()) {\n  console.log(`⭐ ${item.json.stars.toLocaleString()} — ${item.json.name}`);\n}\nreturn $input.all();"
+      },
+      "id": "log-hot",
+      "name": "Log Hot Repos",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1120, 200]
+    },
+    {
+      "parameters": {
+        "jsCode": "console.log('Regular repos:', $input.all().length);\nreturn $input.all();"
+      },
+      "id": "log-regular",
+      "name": "Log Regular Repos",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1120, 400]
+    }
+  ],
+  "connections": {
+    "Schedule Trigger": {
+      "main": [[{ "node": "GitHub API", "type": "main", "index": 0 }]]
+    },
+    "GitHub API": {
+      "main": [[{ "node": "Transform Data", "type": "main", "index": 0 }]]
+    },
+    "Transform Data": {
+      "main": [[{ "node": "Stars > 50K?", "type": "main", "index": 0 }]]
+    },
+    "Stars > 50K?": {
+      "main": [
+        [{ "node": "Log Hot Repos", "type": "main", "index": 0 }],
+        [{ "node": "Log Regular Repos", "type": "main", "index": 0 }]
+      ]
+    }
+  },
+  "settings": { "executionOrder": "v1" },
+  "meta": {
+    "description": "Fetch GitHub repos via HTTP Request, transform with Code node, branch with IF. Import this into n8n to see HTTP + Code + IF in action."
+  }
+}
